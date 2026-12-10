@@ -13,10 +13,14 @@ pub struct SshHost {
     pub hostname: Option<String>,
     pub user: Option<String>,
     pub port: Option<u16>,
+    pub identity_file: Option<String>,
+    /// Display group, read from a `# Group: <name>` comment inside the host's block. OpenSSH
+    /// ignores the comment, so grouping never changes how a host connects.
+    pub group: Option<String>,
 }
 
 impl SshHost {
-    fn new(alias: String) -> Self {
+    pub(super) fn new(alias: String) -> Self {
         Self {
             alias,
             ..Default::default()
@@ -81,6 +85,12 @@ fn parse_into(
     let mut current: Vec<usize> = Vec::new();
 
     for line in contents.lines() {
+        if let Some(group) = parse_group_comment(line) {
+            for &i in &current {
+                hosts[i].group.get_or_insert_with(|| group.to_string());
+            }
+            continue;
+        }
         let Some((keyword, args)) = split_directive(line) else {
             continue;
         };
@@ -127,6 +137,13 @@ fn parse_into(
                     }
                 }
             }
+            "identityfile" => {
+                if let Some(value) = args.first() {
+                    for &i in &current {
+                        hosts[i].identity_file.get_or_insert_with(|| value.clone());
+                    }
+                }
+            }
             "port" => {
                 if let Some(port) = args.first().and_then(|p| p.parse().ok()) {
                     for &i in &current {
@@ -139,9 +156,17 @@ fn parse_into(
     }
 }
 
+/// Returns the group name from a `# Group: <name>` comment line.
+pub(super) fn parse_group_comment(line: &str) -> Option<&str> {
+    let comment = line.trim().strip_prefix('#')?.trim_start();
+    let (key, value) = comment.split_once(':')?;
+    let value = value.trim();
+    (key.trim().eq_ignore_ascii_case("group") && !value.is_empty()).then_some(value)
+}
+
 /// Splits a config line into its keyword and arguments. Keywords may be separated from their
 /// arguments by whitespace and/or a single `=`; arguments may be double-quoted.
-fn split_directive(line: &str) -> Option<(&str, Vec<String>)> {
+pub(super) fn split_directive(line: &str) -> Option<(&str, Vec<String>)> {
     let line = line.trim();
     if line.is_empty() || line.starts_with('#') {
         return None;
@@ -185,7 +210,7 @@ fn tokenize_args(input: &str) -> Vec<String> {
 }
 
 /// Wildcard and negated patterns match many hosts and can't be connected to directly.
-fn is_literal_alias(pattern: &str) -> bool {
+pub(super) fn is_literal_alias(pattern: &str) -> bool {
     !pattern.is_empty() && !pattern.contains(['*', '?', '!'])
 }
 

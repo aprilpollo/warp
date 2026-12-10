@@ -12,6 +12,7 @@ fn host(alias: &str, hostname: Option<&str>, user: Option<&str>, port: Option<u1
         hostname: hostname.map(str::to_string),
         user: user.map(str::to_string),
         port,
+        ..Default::default()
     }
 }
 
@@ -170,4 +171,36 @@ fn load_hosts_reads_config_and_globbed_includes() {
 fn load_hosts_without_config_is_empty() {
     let ssh_dir = tempfile::tempdir().unwrap();
     assert!(load_hosts(ssh_dir.path()).is_empty());
+}
+
+#[test]
+fn reads_identity_file_and_group_comment() {
+    let hosts = parse(
+        "# Group: not-in-a-block\nHost web\n  # group: Production\n  IdentityFile ~/.ssh/web_key\n  # Group: ignored-second\nHost db\n",
+    );
+    assert_eq!(
+        hosts,
+        vec![
+            SshHost {
+                alias: "web".to_string(),
+                identity_file: Some("~/.ssh/web_key".to_string()),
+                group: Some("Production".to_string()),
+                ..Default::default()
+            },
+            SshHost {
+                alias: "db".to_string(),
+                ..Default::default()
+            },
+        ]
+    );
+}
+
+#[test]
+fn group_comment_needs_a_name() {
+    assert_eq!(parse_group_comment("# Group:   "), None);
+    assert_eq!(parse_group_comment("# grouping: x"), None);
+    assert_eq!(
+        parse_group_comment("  #GROUP: Staging Servers "),
+        Some("Staging Servers")
+    );
 }

@@ -361,7 +361,7 @@ impl LeftPanelView {
         };
         let warp_drive_view = ctx.add_typed_action_view(DrivePanel::new);
         let conversation_list_view = ctx.add_typed_action_view(ConversationListView::new);
-        let ssh_hosts_view = ctx.add_typed_action_view(|_| SshHostsView::new());
+        let ssh_hosts_view = ctx.add_typed_action_view(SshHostsView::new);
 
         ctx.subscribe_to_view(&ssh_hosts_view, |_me, _, event, ctx| match event {
             SshHostsEvent::Connect(host) => ctx.emit(LeftPanelEvent::ConnectSsh(host.clone())),
